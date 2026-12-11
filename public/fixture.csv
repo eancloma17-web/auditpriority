@@ -1,0 +1,5 @@
+id,refNo,agency,supplier,abcPhp,awardPhp,date,sourceRef
+A,PB-2026-001,Department of Public Works and Highways - Caraga,Agusan Builders Corp.,100000.00,99000.00,2026-02-10,SYNTHETIC-FIXTURE-A
+B,PB-2026-002,Department of Health - Region XIII,Mindanao MedSupply Inc.,100000.00,96000.00,2026-02-12,SYNTHETIC-FIXTURE-B
+C,PB-2026-002,Department of Health - Region XIII,Butuan Diagnostics Trading,100000.00,95000.00,2026-02-14,SYNTHETIC-FIXTURE-C
+D,PB-2026-003,City Government of Butuan,Caraga Office Systems,100000.00,94000.00,2026-02-16,SYNTHETIC-FIXTURE-D
