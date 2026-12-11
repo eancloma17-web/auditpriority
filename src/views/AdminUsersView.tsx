@@ -24,7 +24,7 @@ export function AdminUsersView({ user, onSessionRefresh }: AdminUsersViewProps) 
 
   // New user form
   const [username, setUsername] = useState('');
-  const [displayName, setDisplayName] = useState('');
+  const [displayName, setDisplayName] = useState('Sample');
   const [role, setRole] = useState<UserRole>('Viewer');
   const [password, setPassword] = useState('');
 
@@ -79,7 +79,7 @@ export function AdminUsersView({ user, onSessionRefresh }: AdminUsersViewProps) 
         password,
       });
       setUsername('');
-      setDisplayName('');
+      setDisplayName('Sample');
       setRole('Viewer');
       setPassword('');
       await loadUsers();
@@ -204,8 +204,8 @@ export function AdminUsersView({ user, onSessionRefresh }: AdminUsersViewProps) 
                 type="text"
                 required
                 value={displayName}
-                onChange={(e) => setDisplayName(e.target.value)}
-                placeholder="e.g. Ana Lim"
+                readOnly
+                aria-readonly="true"
                 className="mt-1 block w-full rounded-md border border-slate-300 px-3 py-1.5 text-xs text-slate-900 focus:border-emerald-700 focus:outline-none"
               />
             </div>

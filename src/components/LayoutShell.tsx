@@ -232,7 +232,7 @@ export function LayoutShell({
               {progress.awardCount === 0
                 ? 'Empty workspace'
                 : progress.datasetKind === 'synthetic'
-                  ? 'Synthetic sample'
+                  ? 'Synthetic dataset'
                   : 'Real dataset'}
             </span>
             <span className="hidden sm:inline text-slate-300" aria-hidden="true">

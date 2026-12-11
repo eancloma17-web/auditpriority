@@ -8,16 +8,9 @@ import {
   type AwardInputDraft,
 } from '../core/csv';
 import {
-  SYNTHETIC_EXTENDED_CSV,
-  SYNTHETIC_EXTENDED_LABEL,
-  SYNTHETIC_FIXTURE_CSV,
-  SYNTHETIC_FIXTURE_LABEL,
-} from '../core/fixture';
-import {
   clearAwardsDataset,
   deleteAward,
   importCsvBatch,
-  loadSyntheticFixture,
   upsertAward,
 } from '../core/pipeline';
 import {
@@ -78,7 +71,6 @@ export function DataView({
   // Confirm dialogs
   const [pendingDeleteId, setPendingDeleteId] = useState<string | null>(null);
   const [confirmClearOpen, setConfirmClearOpen] = useState(false);
-  const [confirmFixtureOpen, setConfirmFixtureOpen] = useState(false);
 
   const existingIds = useMemo(() => new Set(awards.map((a) => a.id)), [awards]);
 
@@ -104,37 +96,6 @@ export function DataView({
     );
   }, [awards, search]);
 
-  const handleLoadCanonicalFixture = async () => {
-    setBusy(true);
-    setFeedback(null);
-    try {
-      const res = await loadSyntheticFixture(user.id);
-      await onDataChanged();
-      setConfirmFixtureOpen(false);
-      setFeedback({
-        type: 'success',
-        text: `Loaded ${res.importedCount} canonical synthetic fixture records (A/B/C/D) at revision r${res.revision}. Proceed to Scoring.`,
-      });
-    } catch (err) {
-      setFeedback({
-        type: 'error',
-        text: err instanceof Error ? err.message : 'Failed to load synthetic fixture.',
-      });
-    } finally {
-      setBusy(false);
-    }
-  };
-
-  const handlePreviewExtendedFixture = () => {
-    setShowCsvPanel(true);
-    setCsvText(SYNTHETIC_EXTENDED_CSV);
-    setCsvFileName('synthetic-extended-fixture.csv');
-    setImportDatasetKind('synthetic');
-    setImportLabel(SYNTHETIC_EXTENDED_LABEL);
-    setImportMode('replace');
-    setFeedback(null);
-  };
-
   const handleFileChange = async (e: ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
@@ -159,7 +120,7 @@ export function DataView({
         datasetLabel:
           importLabel.trim() ||
           csvFileName ||
-          (importDatasetKind === 'synthetic' ? SYNTHETIC_FIXTURE_LABEL : 'Uploaded PhilGEPS CSV'),
+          (importDatasetKind === 'synthetic' ? 'Synthetic Procurement CSV' : 'Uploaded PhilGEPS CSV'),
       });
       await onDataChanged();
       setCsvText('');
@@ -269,16 +230,6 @@ export function DataView({
     }
   };
 
-  const handleDownloadFixtureCsv = () => {
-    const blob = new Blob([SYNTHETIC_FIXTURE_CSV], { type: 'text/csv;charset=utf-8' });
-    const url = URL.createObjectURL(blob);
-    const link = document.createElement('a');
-    link.href = url;
-    link.download = 'auditpriority-fixture.csv';
-    link.click();
-    URL.revokeObjectURL(url);
-  };
-
   return (
     <div className="space-y-6">
       <div className="flex flex-wrap items-start justify-between gap-4">
@@ -294,26 +245,8 @@ export function DataView({
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
-          <button
-            type="button"
-            onClick={handleDownloadFixtureCsv}
-            className="rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs font-medium text-slate-700 hover:bg-slate-50 whitespace-nowrap shrink-0"
-          >
-            Download fixture.csv
-          </button>
-
           {canEdit && (
             <>
-              <button
-                type="button"
-                disabled={busy}
-                onClick={() =>
-                  awards.length > 0 ? setConfirmFixtureOpen(true) : handleLoadCanonicalFixture()
-                }
-                className="rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs font-medium text-slate-800 hover:bg-slate-50 disabled:opacity-50 whitespace-nowrap shrink-0"
-              >
-                Load 4-Award Fixture (A/B/C/D)
-              </button>
               <button
                 type="button"
                 disabled={busy}
@@ -385,13 +318,6 @@ export function DataView({
                 . Invalid or duplicate batches are rejected atomically.
               </p>
             </div>
-            <button
-              type="button"
-              onClick={handlePreviewExtendedFixture}
-              className="text-xs font-medium text-emerald-700 hover:underline whitespace-nowrap shrink-0"
-            >
-              Preview extended edge-case sample (includes &gt;100% ABC)
-            </button>
           </div>
 
           <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
@@ -406,7 +332,6 @@ export function DataView({
                 className="mt-1 block w-full rounded-md border border-slate-300 bg-white px-3 py-2 text-xs text-slate-900 focus:border-emerald-700 focus:outline-none"
               >
                 <option value="real">Real Dataset (e.g. PhilGEPS extract)</option>
-                <option value="synthetic">Synthetic / Classroom Fixture</option>
               </select>
               <p className="mt-1 text-[11px] text-slate-500">
                 Synthetic and real datasets are kept strictly separate.
@@ -662,19 +587,10 @@ export function DataView({
               No procurement awards loaded yet
             </p>
             <p className="mt-1 text-xs text-slate-500">
-              Load the canonical 4-award synthetic fixture (A/B/C/D), upload a validated CSV
-              extract, or add an award record manually.
+              Upload a validated CSV extract or add an award record manually.
             </p>
             {canEdit && (
               <div className="mt-5 flex flex-wrap items-center justify-center gap-2.5">
-                <button
-                  type="button"
-                  disabled={busy}
-                  onClick={handleLoadCanonicalFixture}
-                  className="rounded-md bg-emerald-700 px-4 py-2 text-xs font-medium text-white hover:bg-emerald-800"
-                >
-                  Load 4-Award Synthetic Fixture
-                </button>
                 <button
                   type="button"
                   onClick={() => setShowCsvPanel(true)}
@@ -966,15 +882,6 @@ export function DataView({
         onCancel={() => setConfirmClearOpen(false)}
       />
 
-      <ConfirmModal
-        open={confirmFixtureOpen}
-        title="Replace dataset with canonical 4-award fixture?"
-        description="Loading the synthetic classroom fixture (A/B/C/D) replaces the current working table so synthetic and real datasets remain strictly separate. Saved historical reports stay intact."
-        confirmLabel="Load Synthetic Fixture"
-        busy={busy}
-        onConfirm={handleLoadCanonicalFixture}
-        onCancel={() => setConfirmFixtureOpen(false)}
-      />
     </div>
   );
 }

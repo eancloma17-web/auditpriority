@@ -1,6 +1,5 @@
 import { assertAuthorizedRole } from './auth';
 import { previewCsvImport, validateAwardDraft, type AwardInputDraft } from './csv';
-import { SYNTHETIC_FIXTURE_CSV, SYNTHETIC_FIXTURE_LABEL } from './fixture';
 import { computeCoveragePercent, optimize, scoreAwardRecord } from './optimizer';
 import { defaultDb, ensureInitialState, type AuditPriorityDB } from './schema';
 import {
@@ -182,27 +181,11 @@ export async function importCsvBatch(
       scoreId: null,
       planId: null,
       datasetKind: params.datasetKind,
-      datasetLabel: params.datasetLabel.trim() || (params.datasetKind === 'synthetic' ? SYNTHETIC_FIXTURE_LABEL : 'Uploaded Real Procurement CSV'),
+      datasetLabel: params.datasetLabel.trim() || (params.datasetKind === 'synthetic' ? 'Synthetic Procurement CSV' : 'Uploaded Real Procurement CSV'),
     });
   });
 
   return { importedCount: preview.validRows.length, revision: nextRevision };
-}
-
-export async function loadSyntheticFixture(
-  sessionUserId: string | null | undefined,
-  db: AuditPriorityDB = defaultDb,
-): Promise<{ importedCount: number; revision: number }> {
-  return importCsvBatch(
-    sessionUserId,
-    {
-      csvText: SYNTHETIC_FIXTURE_CSV,
-      mode: 'replace',
-      datasetKind: 'synthetic',
-      datasetLabel: SYNTHETIC_FIXTURE_LABEL,
-    },
-    db,
-  );
 }
 
 /**

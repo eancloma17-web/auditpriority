@@ -15,21 +15,21 @@ export const DEMO_ACCOUNT_PRESETS: readonly DemoAccountPreset[] = [
   {
     username: 'planner',
     password: 'planner-demo',
-    displayName: 'Maria Santos (Planner)',
+    displayName: 'Sample',
     role: 'Planner',
     summary: 'Imports/edits awards, runs scoring & optimizer, updates review statuses.',
   },
   {
     username: 'viewer',
     password: 'viewer-demo',
-    displayName: 'Carlo Reyes (Viewer)',
+    displayName: 'Sample',
     role: 'Viewer',
     summary: 'Read-only access to dashboard, scores, plans, recommendations, and reports.',
   },
   {
     username: 'admin',
     password: 'admin-demo',
-    displayName: 'Elena Cruz (Admin)',
+    displayName: 'Sample',
     role: 'Admin',
     summary: 'Manages local demo user accounts and role assignments; read-only on pipeline.',
   },
@@ -79,6 +79,13 @@ export function toSafeUser(user: LocalUserRecord): SafeUserView {
 export async function seedDefaultUsers(db: AuditPriorityDB = defaultDb): Promise<void> {
   const existingCount = await db.users.count();
   if (existingCount > 0) {
+    const existingUsers = await db.users.toArray();
+    await db.users.bulkPut(
+      existingUsers.map((user) => ({
+        ...user,
+        displayName: 'Sample',
+      })),
+    );
     return;
   }
 
@@ -181,14 +188,11 @@ export async function createLocalUser(
   await assertAuthorizedRole(sessionUserId, ['Admin'], 'create demo user accounts', db);
 
   const username = input.username.trim().toLowerCase();
-  const displayName = input.displayName.trim();
+  const displayName = 'Sample';
   const password = input.password;
 
   if (!/^[a-z0-9._-]{3,32}$/.test(username)) {
     throw new Error('Username must be 3–32 characters (letters, numbers, dot, underscore, hyphen).');
-  }
-  if (!displayName) {
-    throw new Error('Display name is required.');
   }
   if (password.length < 4) {
     throw new Error('Demo password must be at least 4 characters.');

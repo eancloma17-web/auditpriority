@@ -21,7 +21,6 @@ import {
 import {
   generatePlan,
   importCsvBatch,
-  loadSyntheticFixture,
   progress,
   recommendations,
   report,
@@ -33,6 +32,14 @@ import {
 function freshDb(label: string): AuditPriorityDB {
   return new AuditPriorityDB(`AuditPriorityTest_${label}_${Date.now()}_${Math.random()}`);
 }
+
+const TEST_AWARD_CSV = [
+  'id,refNo,agency,supplier,abcPhp,awardPhp,date,sourceRef',
+  'A,REF-001,Sample Agency A,Sample Supplier A,100000.00,99000.00,2026-02-10,SAMPLE-A',
+  'B,REF-002,Sample Agency B,Sample Supplier B,100000.00,96000.00,2026-02-12,SAMPLE-B',
+  'C,REF-002,Sample Agency B,Sample Supplier C,100000.00,95000.00,2026-02-14,SAMPLE-C',
+  'D,REF-003,Sample Agency C,Sample Supplier D,100000.00,94000.00,2026-02-16,SAMPLE-D',
+].join('\n');
 
 test('reference optimizer: exact 0h, 4h, 6h, 8h fixture outcomes and edited B', () => {
   const amounts = [9900000, 9600000, 9500000, 9400000];
@@ -126,7 +133,12 @@ test('full Dexie pipeline: fixture budgets, stale rescoring, historical report i
   await seedDefaultUsers(db);
   const planner = await authenticateDemoUser('planner', 'planner-demo', db);
 
-  await loadSyntheticFixture(planner.id, db);
+  await importCsvBatch(planner.id, {
+    csvText: TEST_AWARD_CSV,
+    mode: 'replace',
+    datasetKind: 'synthetic',
+    datasetLabel: 'Test Dataset',
+  }, db);
   const prog1 = await progress(db);
   assert.equal(prog1.awardCount, 4);
   assert.equal(prog1.steps.data, 'ready');
@@ -187,12 +199,12 @@ test('full Dexie pipeline: fixture budgets, stale rescoring, historical report i
     {
       id: 'B',
       refNo: 'PB-2026-002',
-      agency: 'Department of Health - Region XIII',
-      supplier: 'Mindanao MedSupply Inc.',
+      agency: 'Sample Agency',
+      supplier: 'Sample Supplier',
       abcPhp: '100000.00',
       awardPhp: '94000.00',
       date: '2026-02-12',
-      sourceRef: 'SYNTHETIC-FIXTURE-B',
+      sourceRef: 'SAMPLE-B',
     },
     { originalId: 'B' },
     db,
@@ -228,7 +240,7 @@ test('full Dexie pipeline: fixture budgets, stale rescoring, historical report i
   // CSV export matches saved plan and includes header
   const csvOut = exportPlanToCsv(oldReport.plan);
   assert.ok(csvOut.includes('planId,revision,budgetHours'));
-  assert.ok(csvOut.includes('SYNTHETIC-FIXTURE-B'));
+  assert.ok(csvOut.includes('SAMPLE-B'));
 
   db.close();
 });
@@ -238,7 +250,12 @@ test('atomic rollback: failed duplicate CSV leaves database state and revision u
   await seedDefaultUsers(db);
   const planner = await authenticateDemoUser('planner', 'planner-demo', db);
 
-  const loaded = await loadSyntheticFixture(planner.id, db);
+  const loaded = await importCsvBatch(planner.id, {
+    csvText: TEST_AWARD_CSV,
+    mode: 'replace',
+    datasetKind: 'synthetic',
+    datasetLabel: 'Test Dataset',
+  }, db);
   const run = await runScoring(planner.id, db);
 
   const badCsv = [
@@ -277,7 +294,12 @@ test('access control: Viewer write denial and last-active-admin protection', asy
   const admin = await authenticateDemoUser('admin', 'admin-demo', db);
 
   // Viewer cannot mutate data, score, optimize, or manage users
-  await assert.rejects(() => loadSyntheticFixture(viewer.id, db));
+  await assert.rejects(() => importCsvBatch(viewer.id, {
+    csvText: TEST_AWARD_CSV,
+    mode: 'replace',
+    datasetKind: 'synthetic',
+    datasetLabel: 'Test Dataset',
+  }, db));
   await assert.rejects(() => runScoring(viewer.id, db));
   await assert.rejects(() => generatePlan(viewer.id, 4, db));
   await assert.rejects(() =>

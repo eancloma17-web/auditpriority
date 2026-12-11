@@ -1,19 +1,11 @@
 import { useMemo, useState } from 'react';
 import { DispositionChart, type DispositionSegment } from '../components/DispositionChart';
 import type { NavRoute } from '../components/LayoutShell';
-import { formatCentavosPhp, previewCsvImport } from '../core/csv';
-import {
-  SYNTHETIC_EXTENDED_CSV,
-  SYNTHETIC_EXTENDED_LABEL,
-  SYNTHETIC_FIXTURE_CSV,
-} from '../core/fixture';
+import { formatCentavosPhp } from '../core/csv';
 import { optimize, scoreAwardRecord } from '../core/optimizer';
 import {
   generatePlan,
-  importCsvBatch,
-  loadSyntheticFixture,
   runScoring,
-  upsertAward,
 } from '../core/pipeline';
 import type {
   AwardRecord,
@@ -79,18 +71,11 @@ export function DashboardView({
     text: string;
   } | null>(null);
 
-  // Use live active score rows when loaded; otherwise preview the canonical 4-award fixture read-only
-  const fallbackFixtureScores = useMemo(() => {
-    const parsed = previewCsvImport(SYNTHETIC_FIXTURE_CSV);
-    return parsed.validRows.map(scoreAwardRecord);
-  }, []);
-
-  const isPreviewOnly = awards.length === 0;
   const liveScoredRows: ScoreRow[] = useMemo(() => {
     if (activeRun) return activeRun.scores;
     if (awards.length > 0) return awards.map(scoreAwardRecord);
-    return fallbackFixtureScores;
-  }, [activeRun, awards, fallbackFixtureScores]);
+    return [];
+  }, [activeRun, awards]);
 
   const eligibleRows = useMemo(
     () => liveScoredRows.filter((r) => r.points > 0 && r.hours > 0),
@@ -126,106 +111,12 @@ export function DashboardView({
 
   const dpGainOverGreedy = dpResult.totalPoints - greedyResult.totalPoints;
 
-  // Guided one-click live simulation actions (real Dexie pipeline mutations)
-  const handleRunCanonicalSimulation = async () => {
-    setSimBusy('canonical');
-    setSimFeedback(null);
-    try {
-      await loadSyntheticFixture(user.id);
-      await runScoring(user.id);
-      const saved = await generatePlan(user.id, 4);
-      setSimBudget(4);
-      await onWorkspaceMutated(saved.id);
-      setSimFeedback({
-        type: 'success',
-        text: 'Loaded 4-Award Fixture (A/B/C/D), ran exact centavo scoring (6/4/4/0 pts), and saved the optimal 4h plan (B + C = 8 pts). Drag the budget slider below to test 0h, 4h, 6h, or 8h.',
-      });
-    } catch (err) {
-      setSimFeedback({
-        type: 'error',
-        text: err instanceof Error ? err.message : 'Unable to run benchmark simulation.',
-      });
-    } finally {
-      setSimBusy(null);
-    }
-  };
-
-  const handleRunExtendedSimulation = async () => {
-    setSimBusy('extended');
-    setSimFeedback(null);
-    try {
-      await importCsvBatch(user.id, {
-        csvText: SYNTHETIC_EXTENDED_CSV,
-        mode: 'replace',
-        datasetKind: 'synthetic',
-        datasetLabel: SYNTHETIC_EXTENDED_LABEL,
-      });
-      await runScoring(user.id);
-      const saved = await generatePlan(user.id, 4);
-      setSimBudget(4);
-      await onWorkspaceMutated(saved.id);
-      setSimFeedback({
-        type: 'success',
-        text: 'Loaded 5-award edge-case sample (0001–0005). Award 0005 exceeds ABC (100.50%) and is automatically flagged Verify Data (excluded from review hours).',
-      });
-    } catch (err) {
-      setSimFeedback({
-        type: 'error',
-        text: err instanceof Error ? err.message : 'Unable to run extended simulation.',
-      });
-    } finally {
-      setSimBusy(null);
-    }
-  };
-
-  const handleRunSensitivityEditB = async () => {
-    setSimBusy('editB');
-    setSimFeedback(null);
-    try {
-      const awardB = awards.find((a) => a.id === 'B');
-      if (!awardB) {
-        await loadSyntheticFixture(user.id);
-        await runScoring(user.id);
-        await generatePlan(user.id, 4);
-      }
-      await upsertAward(
-        user.id,
-        {
-          id: 'B',
-          refNo: awardB?.refNo ?? 'PB-2026-002',
-          agency: awardB?.agency ?? 'Department of Health - Region XIII',
-          supplier: awardB?.supplier ?? 'Mindanao MedSupply Inc.',
-          abcPhp: '100000.00',
-          awardPhp: '94000.00',
-          date: awardB?.date ?? '2026-02-12',
-          sourceRef: awardB?.sourceRef ?? 'SYNTHETIC-FIXTURE-B',
-        },
-        { originalId: 'B' },
-      );
-      await runScoring(user.id);
-      const saved = await generatePlan(user.id, 4);
-      setSimBudget(4);
-      await onWorkspaceMutated(saved.id);
-      setSimFeedback({
-        type: 'success',
-        text: 'Edited Award B to PHP 94,000 (Monitor, 0 pts), rescored, and saved a new 4h plan selecting A (6 pts). Earlier 4h B + C (8 pts) snapshot remains intact in Reports.',
-      });
-    } catch (err) {
-      setSimFeedback({
-        type: 'error',
-        text: err instanceof Error ? err.message : 'Unable to run sensitivity scenario.',
-      });
-    } finally {
-      setSimBusy(null);
-    }
-  };
-
   const handleSaveSimulatedBudget = async () => {
     setSimBusy('saveBudget');
     setSimFeedback(null);
     try {
       if (progress.awardCount === 0) {
-        await loadSyntheticFixture(user.id);
+        throw new Error('Load procurement award data before saving a plan.');
       }
       if (progress.steps.scoring !== 'ready') {
         await runScoring(user.id);
@@ -253,7 +144,7 @@ export function DashboardView({
   const primaryNextAction = (() => {
     if (progress.awardCount === 0) {
       return {
-        label: canEdit ? 'Load Fixture or CSV Data' : 'Inspect Data',
+        label: canEdit ? 'Load or Enter Award Data' : 'Inspect Data',
         route: 'data' as NavRoute,
       };
     }
@@ -562,48 +453,20 @@ export function DashboardView({
         </div>
       </section>
 
-      {/* Interactive Live Simulation Lab & Sample Datasets */}
+      {/* Interactive Live Simulation Lab */}
       <section className="rounded-xl border border-slate-200 bg-white p-5 space-y-5">
         <div className="flex flex-wrap items-start justify-between gap-4">
           <div className="max-w-2xl">
             <h3 className="text-base font-semibold text-slate-900">
-              Interactive Prescriptive Simulation & Sample Datasets
+              Interactive Prescriptive Simulation
             </h3>
             <p className="mt-0.5 text-xs text-slate-600">
-              {isPreviewOnly
-                ? 'Previewing the 4-award benchmark (A/B/C/D). Load a sample dataset to run the full pipeline or drag the budget slider to see exact 0-1 integer DP in action.'
-                : `Simulating live against your loaded dataset (${progress.datasetLabel}, Rev r${progress.revision}). Drag the budget slider to test combinations instantly.`}
+              {progress.awardCount === 0
+                ? 'Load award data to run the live prescriptive workflow.'
+                : `Simulating against your loaded dataset (${progress.datasetLabel}, Rev r${progress.revision}). Drag the budget slider to test combinations instantly.`}
             </p>
           </div>
 
-          {canEdit && (
-            <div className="flex flex-wrap items-center gap-2">
-              <button
-                type="button"
-                disabled={simBusy !== null}
-                onClick={handleRunCanonicalSimulation}
-                className="rounded-lg bg-emerald-700 px-3.5 py-2 text-xs font-semibold text-white transition-colors hover:bg-emerald-800 disabled:opacity-50 whitespace-nowrap shrink-0"
-              >
-                {simBusy === 'canonical' ? 'Running…' : 'Run 4-Award Benchmark'}
-              </button>
-              <button
-                type="button"
-                disabled={simBusy !== null}
-                onClick={handleRunExtendedSimulation}
-                className="rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs font-medium text-slate-800 hover:bg-slate-50 disabled:opacity-50 whitespace-nowrap shrink-0"
-              >
-                {simBusy === 'extended' ? 'Running…' : 'Run Above-ABC Sample'}
-              </button>
-              <button
-                type="button"
-                disabled={simBusy !== null}
-                onClick={handleRunSensitivityEditB}
-                className="rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs font-medium text-slate-800 hover:bg-slate-50 disabled:opacity-50 whitespace-nowrap shrink-0"
-              >
-                {simBusy === 'editB' ? 'Simulating…' : 'Simulate Edit B → PHP 94k'}
-              </button>
-            </div>
-          )}
         </div>
 
         {simFeedback && (
@@ -827,7 +690,7 @@ export function DashboardView({
 
           {plans.length === 0 ? (
             <div className="mt-4 rounded-lg border border-dashed border-slate-200 bg-slate-50 px-4 py-6 text-center text-xs text-slate-500">
-              No plans saved yet. Run the 4-Award Benchmark above to generate your first saved
+              No plans saved yet. Complete the optimizer workflow to generate your first saved
               snapshot.
             </div>
           ) : (
